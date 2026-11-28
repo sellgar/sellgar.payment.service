@@ -4,17 +4,25 @@ import { ClientsModule, Transport } from '@nestjs/microservices';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { OutboxModule } from '@sellgar/outbox';
 
-import { PaymentDatabaseOptions } from './database/payment-database.options';
 import { HealthController } from './health/health.controller';
 import { PAYMENT_OUTBOX_OPTIONS } from './integration/outbox/payment-outbox.options';
-import { PaymentEventsRepository } from './integration/outbox/payment-events.repository';
 import { PaymentController } from './payment/controller/payment.controller';
+import { PaymentDatabaseOptions } from './database/payment-database.options';
+import { PaymentEventsRepository } from './integration/outbox/payment-events.repository';
+import { PaymentProvider } from './provider/payment-provider';
 import { PaymentRepository } from './payment/repository/payment.repository';
 import { PaymentService } from './payment/service/payment.service';
 import { PaymentStateMachine } from './payment/service/payment-state-machine';
-import { PaymentProvider } from './provider/payment-provider';
+import { RefundController } from './refund/controller/refund.controller';
+import { RefundEventsRepository } from './integration/outbox/refund-events.repository';
+import { RefundProvider } from './provider/refund-provider';
+import { RefundRepository } from './refund/repository/refund.repository';
+import { RefundService } from './refund/service/refund.service';
+import { RefundStateMachine } from './refund/service/refund-state-machine';
 import { TestPaymentProvider } from './provider/test-payment-provider';
 import { TestPaymentWorkerService } from './provider/test-payment-worker.service';
+import { TestRefundProvider } from './provider/test-refund-provider';
+import { TestRefundWorkerService } from './provider/test-refund-worker.service';
 
 @Module({
   imports: [
@@ -58,9 +66,15 @@ import { TestPaymentWorkerService } from './provider/test-payment-worker.service
     }),
     OutboxModule.forRoot(PAYMENT_OUTBOX_OPTIONS),
   ],
-  controllers: [PaymentController, HealthController],
+  controllers: [PaymentController, RefundController, HealthController],
   providers: [
     PaymentEventsRepository,
+    RefundEventsRepository,
+    RefundRepository,
+    RefundService,
+    RefundStateMachine,
+    { provide: RefundProvider, useClass: TestRefundProvider },
+    TestRefundWorkerService,
     PaymentRepository,
     PaymentService,
     PaymentStateMachine,

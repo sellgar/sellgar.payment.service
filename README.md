@@ -7,7 +7,9 @@
 Сервис не реализует собственный платёжный процессинг.
 
 Рабочая ветка — `development`, выпуск — `master`. Реализована тестовая интеграция
-провайдера. Реальные банковские операции, чеки, возвраты и email пока не подключены.
+провайдера. Реальные банковские операции, чеки и email пока не подключены. Полные и частичные
+возвраты реализованы только через тестовый адаптер; правила и wire contract —
+[docs/refunds.md](docs/refunds.md).
 
 Правила: [AGENTS.md](AGENTS.md).
 
@@ -17,7 +19,8 @@ credentials — из environment либо `PAYMENT_TEST_ENV_FILE`.
 Запуск по `.env.example` требует явного `PAYMENT_PROVIDER=test`, собственной базы
 и `yarn migration:run`. Публичного HTTP API оплаты нет.
 
-Внутренние команды: `payment.start`, `payment.get`, `payment.test.result`.
+Внутренние команды оплаты: `payment.start`, `payment.get`, `payment.test.result`.
+Возвраты: `payment.refund`, `payment.refund.get`, внутренний `payment.refund.test.result`.
 Start получает стабильные `commandId`, `paymentUuid`, `orderUuid`, decimal `amount`,
 `currencyCode`, `email` от доверенного Order. Сохраняет намерение до вызова адаптера,
 возвращает `processing`, `provider=test` и стабильную тестовую ссылку операции.

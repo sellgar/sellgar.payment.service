@@ -56,7 +56,7 @@ describe('Payment test integration persistence', () => {
 
   beforeEach(async () => {
     jest.restoreAllMocks();
-    await db.query('TRUNCATE payments,command_request,outbox_event');
+    await db.query('TRUNCATE refunds,payments,command_request,outbox_event');
   });
   afterAll(async () => {
     if (db?.isInitialized) {

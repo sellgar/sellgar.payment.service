@@ -1,8 +1,8 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import { DataSource, EntityManager } from 'typeorm';
+import { DataSource } from 'typeorm';
 
-import { requestHash } from '../../common/request-hash';
+import { executePaymentCommand } from '../../common/execute-payment-command';
 import { queryRows } from '../../common/query-rows';
 import { PaymentEventsRepository } from '../../integration/outbox/payment-events.repository';
 import { GetPaymentDto } from '../controller/dto/get-payment.dto';
@@ -22,7 +22,7 @@ export class PaymentRepository {
   ) {}
 
   start(input: StartPaymentDto, provider: string): Promise<PaymentEntity> {
-    return this.command('payment.start', input, async (manager) => {
+    return executePaymentCommand(this.source, 'payment.start', input, async (manager) => {
       await manager.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [
         `payment:${input.paymentUuid}`,
       ]);
@@ -73,7 +73,7 @@ export class PaymentRepository {
   }
 
   complete(input: TestPaymentResultDto): Promise<PaymentEntity> {
-    return this.command('payment.test.result', input, async (manager) => {
+    return executePaymentCommand(this.source, 'payment.test.result', input, async (manager) => {
       const [current]: PaymentRow[] = await manager.query(
         'SELECT * FROM payments WHERE uuid=$1 AND order_uuid=$2 FOR UPDATE',
         [input.paymentUuid, input.orderUuid],
@@ -111,34 +111,6 @@ export class PaymentRepository {
         );
         await this.events.changed(manager, row);
       }
-    });
-  }
-
-  private command<T extends object>(
-    type: string,
-    input: { commandId: string },
-    effect: (manager: EntityManager) => Promise<T>,
-  ): Promise<T> {
-    const hash = requestHash({ type, input });
-    return this.source.transaction(async (manager) => {
-      await manager.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [
-        `payment-command:${input.commandId}`,
-      ]);
-      const [receipt] = await manager.query(
-        'SELECT command_type,request_hash,result FROM command_request WHERE command_id=$1',
-        [input.commandId],
-      );
-      if (receipt) {
-        if (receipt.command_type !== type || receipt.request_hash !== hash)
-          throw new ConflictException('Payment command differs');
-        return receipt.result as T;
-      }
-      const result = await effect(manager);
-      await manager.query(
-        'INSERT INTO command_request(command_id,command_type,request_hash,result) VALUES ($1,$2,$3,$4)',
-        [input.commandId, type, hash, JSON.stringify(result)],
-      );
-      return result;
     });
   }
 
