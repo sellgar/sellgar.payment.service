@@ -10,6 +10,7 @@ import { StartPaymentDto } from '../controller/dto/start-payment.dto';
 import { TestPaymentResultDto } from '../controller/dto/test-payment-result.dto';
 import { PaymentEntity } from '../entity/payment.entity';
 import { PaymentRow } from '../entity/payment-row.entity';
+import { PaymentStatus } from '../enum/payment-status.enum';
 import { PaymentStateMachine } from '../service/payment-state-machine';
 
 @Injectable()
@@ -88,6 +89,28 @@ export class PaymentRepository {
       );
       await this.events.changed(manager, row);
       return this.view(row);
+    });
+  }
+
+  async completeDueTestPayments(): Promise<void> {
+    await this.source.transaction(async (manager) => {
+      const payments: PaymentRow[] = await manager.query(
+        `SELECT * FROM payments
+        WHERE provider='test' AND status='processing' AND provider_reference IS NOT NULL
+          AND created_at <= now() - interval '10 seconds'
+        ORDER BY created_at,uuid LIMIT 100 FOR UPDATE SKIP LOCKED`,
+      );
+
+      for (const payment of payments) {
+        const status = this.states.complete(payment.status, PaymentStatus.SUCCEEDED);
+        const [row] = queryRows<PaymentRow>(
+          await manager.query('UPDATE payments SET status=$2,version=version+1 WHERE uuid=$1 RETURNING *', [
+            payment.uuid,
+            status,
+          ]),
+        );
+        await this.events.changed(manager, row);
+      }
     });
   }
 

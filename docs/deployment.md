@@ -20,8 +20,9 @@ PR не запускает доставку. Production — ручное про�
   exchange `event.exchange`; GHCR pull через существующий `ghcr-pull`.
 - `/app/.env` из ConfigMap, HTTP/Service 8080, `/health` проверяет БД и RMQ.
   Одна реплика, non-root/read-only, без Kubernetes API token и Ingress.
-- Явный `PAYMENT_PROVIDER=test` только в dev. Банк не вызывается, успешная оплата
-  автоматически не симулируется. `payment.test.result` остаётся внутренней
+- Явный `PAYMENT_PROVIDER=test` только в dev. Банк не вызывается; тестовая оплата
+  автоматически подтверждается через 10 секунд. Worker проверяет сохранённые
+  операции раз в секунду и продолжает после рестарта. `payment.test.result` остаётся внутренней
   командой, публичный webhook/HTTP endpoint для неё не добавляется.
 - Production values не заполнены, тестовый провайдер туда не переносится.
   Готовность тестового адаптера не означает готовность банковской интеграции.

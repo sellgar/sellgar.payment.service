@@ -110,6 +110,60 @@ describe('Payment test integration persistence', () => {
     expect((await service.start(request)).status).toBe('succeeded');
   });
 
+  it('automatically succeeds after ten seconds and recovers pending payments after restart', async () => {
+    const request = input();
+    await service.start(request);
+    await db.query("UPDATE payments SET created_at=now()-interval '9 seconds' WHERE uuid=$1", [
+      request.paymentUuid,
+    ]);
+    await repository.completeDueTestPayments();
+    expect((await repository.get(request)).status).toBe(PaymentStatus.PROCESSING);
+
+    await db.query("UPDATE payments SET created_at=now()-interval '11 seconds' WHERE uuid=$1", [
+      request.paymentUuid,
+    ]);
+    const restarted = new PaymentRepository(db, events, new PaymentStateMachine());
+    await Promise.all([repository.completeDueTestPayments(), restarted.completeDueTestPayments()]);
+    await restarted.completeDueTestPayments();
+    expect((await repository.get(request)).status).toBe(PaymentStatus.SUCCEEDED);
+    expect(
+      (await db.query("SELECT count(*)::int n FROM outbox_event WHERE event_type='payment.succeeded'"))[0].n,
+    ).toBe(1);
+  });
+
+  it('does not automatically succeed failed, unstarted or other-provider payments', async () => {
+    const failed = input();
+    await service.start(failed);
+    await service.testResult({ ...failed, commandId: randomUUID(), outcome: PaymentStatus.FAILED });
+    const unstarted = input();
+    await repository.start(unstarted, 'test');
+    const external = input();
+    await repository.start(external, 'external');
+    await repository.attachProvider(external, 'external-reference');
+    await db.query("UPDATE payments SET created_at=now()-interval '11 seconds'");
+
+    await repository.completeDueTestPayments();
+
+    expect((await repository.get(failed)).status).toBe(PaymentStatus.FAILED);
+    expect((await repository.get(unstarted)).status).toBe(PaymentStatus.PROCESSING);
+    expect((await repository.get(external)).status).toBe(PaymentStatus.PROCESSING);
+  });
+
+  it('retries automatic completion when persisting its event fails', async () => {
+    const request = input();
+    await service.start(request);
+    await db.query("UPDATE payments SET created_at=now()-interval '11 seconds' WHERE uuid=$1", [
+      request.paymentUuid,
+    ]);
+    jest.spyOn(events, 'changed').mockRejectedValueOnce(new Error('Injected outbox failure'));
+
+    await expect(repository.completeDueTestPayments()).rejects.toThrow('Injected');
+    expect((await repository.get(request)).status).toBe(PaymentStatus.PROCESSING);
+
+    await repository.completeDueTestPayments();
+    expect((await repository.get(request)).status).toBe(PaymentStatus.SUCCEEDED);
+  });
+
   it('rejects an incorrect order and disabled test callbacks', async () => {
     const request = input();
     await service.start(request);

@@ -14,6 +14,7 @@ import { PaymentService } from './payment/service/payment.service';
 import { PaymentStateMachine } from './payment/service/payment-state-machine';
 import { PaymentProvider } from './provider/payment-provider';
 import { TestPaymentProvider } from './provider/test-payment-provider';
+import { TestPaymentWorkerService } from './provider/test-payment-worker.service';
 
 @Module({
   imports: [
@@ -64,6 +65,7 @@ import { TestPaymentProvider } from './provider/test-payment-provider';
     PaymentService,
     PaymentStateMachine,
     { provide: PaymentProvider, useClass: TestPaymentProvider },
+    TestPaymentWorkerService,
   ],
 })
 export class AppModule {}
